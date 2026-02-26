@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>将棋 - AI対戦</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #1a1a2e;
+  color: #e0e0e0;
+  font-family: 'Hiragino Sans', 'Yu Gothic', 'Meiryo', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  user-select: none;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+h1 {
+  font-size: 28px;
+  color: #e6c88a;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  letter-spacing: 8px;
+}
+
+#status {
+  font-size: 18px;
+  height: 28px;
+  line-height: 28px;
+  color: #f0d090;
+  font-weight: bold;
+}
+#status.thinking {
+  animation: pulse 1.2s infinite;
+}
+
+#game-area {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.hand-area {
+  width: 90px;
+  min-height: 400px;
+  background: rgba(139,90,43,0.15);
+  border: 2px solid #8b5a2b;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.hand-area h3 {
+  font-size: 14px;
+  color: #e6c88a;
+  margin-bottom: 4px;
+  writing-mode: horizontal-tb;
+}
+
+.hand-piece {
+  width: 50px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 4px;
+  position: relative;
+  transition: background 0.15s;
+}
+
+.hand-piece:hover {
+  background: rgba(230,200,138,0.2);
+}
+
+.hand-piece.selected {
+  background: rgba(230,200,138,0.4);
+  box-shadow: 0 0 8px rgba(230,200,138,0.6);
+}
+
+.hand-piece .count {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  font-size: 11px;
+  background: #e6c88a;
+  color: #1a1a2e;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+}
+
+.hand-piece.gote-piece .piece-svg {
+  transform: rotate(180deg);
+}
+.hand-piece .count {
+  z-index: 1;
+}
+
+#board-container {
+  position: relative;
+}
+
+#board {
+  display: grid;
+  grid-template-columns: repeat(9, 56px);
+  grid-template-rows: repeat(9, 56px);
+  border: 3px solid #8b5a2b;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+}
+
+.cell {
+  width: 56px;
+  height: 56px;
+  background: #dcb468;
+  border: 1px solid #b8943a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.15s;
+}
+
+.cell:hover {
+  background: #e8c878;
+}
+
+.cell.selected {
+  background: #f0d878 !important;
+  box-shadow: inset 0 0 10px rgba(200,160,40,0.6);
+}
+
+.cell.movable {
+  background: #c8e0a0;
+}
+
+.cell.movable:hover {
+  background: #b8d890;
+}
+
+.cell.last-move {
+  background: #e0c060;
+}
+
+.cell .piece-svg {
+  width: 48px;
+  height: 52px;
+  filter: drop-shadow(1px 2px 2px rgba(0,0,0,0.25));
+}
+
+.cell .piece-svg.gote {
+  transform: rotate(180deg);
+}
+
+/* coordinate labels */
+.col-labels, .row-labels {
+  position: absolute;
+  display: flex;
+}
+.col-labels {
+  top: -22px;
+  left: 0;
+  width: 100%;
+  flex-direction: row;
+}
+.col-labels span {
+  width: 56px;
+  text-align: center;
+  font-size: 13px;
+  color: #b0a070;
+}
+.row-labels {
+  top: 0;
+  right: -22px;
+  height: 100%;
+  flex-direction: column;
+}
+.row-labels span {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: #b0a070;
+}
+
+#controls {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+button {
+  padding: 8px 20px;
+  font-size: 15px;
+  background: #8b5a2b;
+  color: #f0e0c0;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.2s;
+}
+button:hover {
+  background: #a06830;
+}
+
+/* modal */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 100;
+  justify-content: center;
+  align-items: center;
+}
+.modal-overlay.active {
+  display: flex;
+}
+.modal {
+  background: #2a2a3e;
+  border: 2px solid #e6c88a;
+  border-radius: 12px;
+  padding: 30px 40px;
+  text-align: center;
+}
+.modal h2 {
+  font-size: 22px;
+  color: #e6c88a;
+  margin-bottom: 20px;
+}
+.modal .btn-group {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.modal button {
+  min-width: 100px;
+  font-size: 16px;
+  padding: 10px 24px;
+}
+.modal .level-btn {
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 20px;
+}
+.modal .level-btn .level-name {
+  font-size: 18px;
+  font-weight: bold;
+}
+.modal .level-btn .level-desc {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.modal .level-btn.active {
+  background: #c08030;
+  box-shadow: 0 0 12px rgba(230,180,80,0.5);
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <h1>将　棋</h1>
+  <div id="status">先手（☗）の番です</div>
+  <div id="game-area">
+    <div class="hand-area" id="gote-hand">
+      <h3 id="gote-label">☖COM 持駒</h3>
+    </div>
+    <div id="board-container">
+      <div class="col-labels" id="col-labels"></div>
+      <div id="board"></div>
+      <div class="row-labels" id="row-labels"></div>
+    </div>
+    <div class="hand-area" id="sente-hand">
+      <h3>☗あなた 持駒</h3>
+    </div>
+  </div>
+  <div id="controls">
+    <button onclick="undoMove()">待った</button>
+    <button onclick="showStartModal()">最初から</button>
+  </div>
+</div>
+
+<!-- 難易度選択モーダル -->
+<div class="modal-overlay active" id="start-modal">
+  <div class="modal">
+    <h2>AIの強さを選んでください</h2>
+    <div class="btn-group">
+      <button class="level-btn" onclick="startGame(1)">
+        <span class="level-name">初級</span>
+        <span class="level-desc">はじめての方に</span>
+      </button>
+      <button class="level-btn" onclick="startGame(2)">
+        <span class="level-name">中級</span>
+        <span class="level-desc">少し手ごわい</span>
+      </button>
+      <button class="level-btn" onclick="startGame(3)">
+        <span class="level-name">上級</span>
+        <span class="level-desc">かなり強い</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="promote-modal">
+  <div class="modal">
+    <h2>成りますか？</h2>
+    <div class="btn-group">
+      <button onclick="resolvePromotion(true)">成る</button>
+      <button onclick="resolvePromotion(false)">不成</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="gameover-modal">
+  <div class="modal">
+    <h2 id="gameover-text"></h2>
+    <div class="btn-group">
+      <button onclick="showStartModal()">もう一局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==============================
+// 将棋ゲーム本体
+// ==============================
+
+const PIECE = {
+  NONE: 0,
+  FU: 1, KY: 2, KE: 3, GI: 4, KI: 5, KA: 6, HI: 7, OU: 8,
+  TO: 9, NY: 10, NK: 11, NG: 12, UM: 13, RY: 14
+};
+
+const PIECE_DISPLAY = {
+  [PIECE.FU]: '歩', [PIECE.KY]: '香', [PIECE.KE]: '桂', [PIECE.GI]: '銀',
+  [PIECE.KI]: '金', [PIECE.KA]: '角', [PIECE.HI]: '飛', [PIECE.OU]: '玉',
+  [PIECE.TO]: 'と', [PIECE.NY]: '杏', [PIECE.NK]: '圭', [PIECE.NG]: '全',
+  [PIECE.UM]: '馬', [PIECE.RY]: '龍'
+};
+
+const PROMOTE_MAP = {
+  [PIECE.FU]: PIECE.TO, [PIECE.KY]: PIECE.NY, [PIECE.KE]: PIECE.NK,
+  [PIECE.GI]: PIECE.NG, [PIECE.KA]: PIECE.UM, [PIECE.HI]: PIECE.RY
+};
+
+const UNPROMOTE_MAP = {
+  [PIECE.TO]: PIECE.FU, [PIECE.NY]: PIECE.KY, [PIECE.NK]: PIECE.KE,
+  [PIECE.NG]: PIECE.GI, [PIECE.UM]: PIECE.KA, [PIECE.RY]: PIECE.HI
+};
+
+const SENTE = 1;
+const GOTE = 2;
+
+let board = [];
+let hands = { [SENTE]: {}, [GOTE]: {} };
+let turn = SENTE;
+let selected = null;
+let movableCells = [];
+let lastMove = null;
+let history = [];
+let gameOver = false;
+let aiLevel = 2;        // 1=初級, 2=中級, 3=上級
+let aiThinking = false;
+let promoteResolve = null;
+
+function initBoard() {
+  board = Array.from({length: 9}, () => Array.from({length: 9}, () => ({piece: PIECE.NONE, owner: 0})));
+  const backRow = [PIECE.KY, PIECE.KE, PIECE.GI, PIECE.KI, PIECE.OU, PIECE.KI, PIECE.GI, PIECE.KE, PIECE.KY];
+  for (let c = 0; c < 9; c++) board[0][c] = { piece: backRow[c], owner: GOTE };
+  board[1][1] = { piece: PIECE.HI, owner: GOTE };
+  board[1][7] = { piece: PIECE.KA, owner: GOTE };
+  for (let c = 0; c < 9; c++) board[2][c] = { piece: PIECE.FU, owner: GOTE };
+  for (let c = 0; c < 9; c++) board[8][c] = { piece: backRow[c], owner: SENTE };
+  board[7][7] = { piece: PIECE.HI, owner: SENTE };
+  board[7][1] = { piece: PIECE.KA, owner: SENTE };
+  for (let c = 0; c < 9; c++) board[6][c] = { piece: PIECE.FU, owner: SENTE };
+  hands = { [SENTE]: {}, [GOTE]: {} };
+  turn = SENTE;
+  selected = null;
+  movableCells = [];
+  lastMove = null;
+  history = [];
+  gameOver = false;
+  aiThinking = false;
+}
+
+// ==============================
+// 駒の動き
+// ==============================
+
+function getPieceMoves(piece) {
+  switch (piece) {
+    case PIECE.FU: return { steps: [[-1, 0]], slides: [] };
+    case PIECE.KY: return { steps: [], slides: [[-1, 0]] };
+    case PIECE.KE: return { steps: [[-2, -1], [-2, 1]], slides: [] };
+    case PIECE.GI: return { steps: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 1]], slides: [] };
+    case PIECE.KI: case PIECE.TO: case PIECE.NY: case PIECE.NK: case PIECE.NG:
+      return { steps: [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0]], slides: [] };
+    case PIECE.KA: return { steps: [], slides: [[-1, -1], [-1, 1], [1, -1], [1, 1]] };
+    case PIECE.HI: return { steps: [], slides: [[-1, 0], [1, 0], [0, -1], [0, 1]] };
+    case PIECE.OU: return { steps: [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]], slides: [] };
+    case PIECE.UM: return { steps: [[-1,0],[1,0],[0,-1],[0,1]], slides: [[-1,-1],[-1,1],[1,-1],[1,1]] };
+    case PIECE.RY: return { steps: [[-1,-1],[-1,1],[1,-1],[1,1]], slides: [[-1,0],[1,0],[0,-1],[0,1]] };
+    default: return { steps: [], slides: [] };
+  }
+}
+
+function getMovableCells(row, col) {
+  const cell = board[row][col];
+  if (cell.piece === PIECE.NONE) return [];
+  const owner = cell.owner;
+  const moves = getPieceMoves(cell.piece);
+  const results = [];
+  for (const [dr, dc] of moves.steps) {
+    const nr = owner === SENTE ? row + dr : row - dr;
+    const nc = owner === SENTE ? col + dc : col - dc;
+    if (nr < 0 || nr > 8 || nc < 0 || nc > 8) continue;
+    if (board[nr][nc].owner === owner) continue;
+    results.push([nr, nc]);
+  }
+  for (const [dr, dc] of moves.slides) {
+    let nr = row, nc = col;
+    while (true) {
+      nr = owner === SENTE ? nr + dr : nr - dr;
+      nc = owner === SENTE ? nc + dc : nc - dc;
+      if (nr < 0 || nr > 8 || nc < 0 || nc > 8) break;
+      if (board[nr][nc].owner === owner) break;
+      results.push([nr, nc]);
+      if (board[nr][nc].piece !== PIECE.NONE) break;
+    }
+  }
+  return results;
+}
+
+function getDropCells(owner, piece) {
+  const cells = [];
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c].piece !== PIECE.NONE) continue;
+      if (piece === PIECE.FU || piece === PIECE.KY) {
+        if (owner === SENTE && r === 0) continue;
+        if (owner === GOTE && r === 8) continue;
+      }
+      if (piece === PIECE.KE) {
+        if (owner === SENTE && r <= 1) continue;
+        if (owner === GOTE && r >= 7) continue;
+      }
+      if (piece === PIECE.FU) {
+        let hasFu = false;
+        for (let rr = 0; rr < 9; rr++) {
+          if (board[rr][c].piece === PIECE.FU && board[rr][c].owner === owner) { hasFu = true; break; }
+        }
+        if (hasFu) continue;
+      }
+      cells.push([r, c]);
+    }
+  }
+  return cells;
+}
+
+function canPromote(piece, owner, fromRow, toRow) {
+  if (!PROMOTE_MAP[piece]) return false;
+  return owner === SENTE ? (fromRow <= 2 || toRow <= 2) : (fromRow >= 6 || toRow >= 6);
+}
+
+function mustPromote(piece, owner, toRow) {
+  if (piece === PIECE.FU || piece === PIECE.KY) {
+    if (owner === SENTE && toRow === 0) return true;
+    if (owner === GOTE && toRow === 8) return true;
+  }
+  if (piece === PIECE.KE) {
+    if (owner === SENTE && toRow <= 1) return true;
+    if (owner === GOTE && toRow >= 7) return true;
+  }
+  return false;
+}
+
+function findKing(owner) {
+  for (let r = 0; r < 9; r++)
+    for (let c = 0; c < 9; c++)
+      if (board[r][c].piece === PIECE.OU && board[r][c].owner === owner) return [r, c];
+  return null;
+}
+
+function isInCheck(owner) {
+  const king = findKing(owner);
+  if (!king) return false;
+  const [kr, kc] = king;
+  const attacker = owner === SENTE ? GOTE : SENTE;
+  for (let r = 0; r < 9; r++)
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c].owner !== attacker) continue;
+      const moves = getMovableCells(r, c);
+      if (moves.some(([mr, mc]) => mr === kr && mc === kc)) return true;
+    }
+  return false;
+}
+
+function executeMove(fromRow, fromCol, toRow, toCol, promote, isDrop, dropPiece, dropOwner) {
+  const record = {
+    fromRow, fromCol, toRow, toCol, promote, isDrop,
+    dropPiece, dropOwner, captured: null, prevPiece: null, turn
+  };
+  if (isDrop) {
+    board[toRow][toCol] = { piece: dropPiece, owner: dropOwner };
+    hands[dropOwner][dropPiece]--;
+    if (hands[dropOwner][dropPiece] <= 0) delete hands[dropOwner][dropPiece];
+  } else {
+    const moving = board[fromRow][fromCol];
+    const target = board[toRow][toCol];
+    record.prevPiece = moving.piece;
+    if (target.piece !== PIECE.NONE) {
+      let cap = target.piece;
+      if (UNPROMOTE_MAP[cap]) cap = UNPROMOTE_MAP[cap];
+      record.captured = { piece: target.piece, owner: target.owner, base: cap };
+      if (!hands[moving.owner][cap]) hands[moving.owner][cap] = 0;
+      hands[moving.owner][cap]++;
+    }
+    board[toRow][toCol] = { piece: promote ? PROMOTE_MAP[moving.piece] : moving.piece, owner: moving.owner };
+    board[fromRow][fromCol] = { piece: PIECE.NONE, owner: 0 };
+  }
+  return record;
+}
+
+function undoExecute(record) {
+  if (record.isDrop) {
+    const { dropPiece, dropOwner, toRow, toCol } = record;
+    board[toRow][toCol] = { piece: PIECE.NONE, owner: 0 };
+    if (!hands[dropOwner][dropPiece]) hands[dropOwner][dropPiece] = 0;
+    hands[dropOwner][dropPiece]++;
+  } else {
+    const { fromRow, fromCol, toRow, toCol, captured, prevPiece } = record;
+    const owner = board[toRow][toCol].owner;
+    board[fromRow][fromCol] = { piece: prevPiece, owner };
+    if (captured) {
+      board[toRow][toCol] = { piece: captured.piece, owner: captured.owner };
+      hands[owner][captured.base]--;
+      if (hands[owner][captured.base] <= 0) delete hands[owner][captured.base];
+    } else {
+      board[toRow][toCol] = { piece: PIECE.NONE, owner: 0 };
+    }
+  }
+}
+
+// 全合法手の生成
+function getAllLegalMoves(owner) {
+  const moves = [];
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c].owner !== owner) continue;
+      const piece = board[r][c].piece;
+      const targets = getMovableCells(r, c);
+      for (const [tr, tc] of targets) {
+        const promoteOptions = [];
+        if (canPromote(piece, owner, r, tr)) promoteOptions.push(true);
+        if (!mustPromote(piece, owner, tr)) promoteOptions.push(false);
+        if (promoteOptions.length === 0) promoteOptions.push(true);
+        for (const promo of promoteOptions) {
+          const rec = executeMove(r, c, tr, tc, promo, false);
+          const legal = !isInCheck(owner);
+          undoExecute(rec);
+          if (legal) moves.push({ fromRow: r, fromCol: c, toRow: tr, toCol: tc, promote: promo, isDrop: false });
+        }
+      }
+    }
+  }
+  for (const p in hands[owner]) {
+    const piece = parseInt(p);
+    if (hands[owner][piece] <= 0) continue;
+    const drops = getDropCells(owner, piece);
+    for (const [dr, dc] of drops) {
+      const rec = executeMove(0, 0, dr, dc, false, true, piece, owner);
+      const legal = !isInCheck(owner);
+      undoExecute(rec);
+      if (legal) moves.push({ fromRow: 0, fromCol: 0, toRow: dr, toCol: dc, promote: false, isDrop: true, dropPiece: piece, dropOwner: owner });
+    }
+  }
+  return moves;
+}
+
+function hasLegalMove(owner) {
+  // 最初に見つけた合法手で即return
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (board[r][c].owner !== owner) continue;
+      const piece = board[r][c].piece;
+      const targets = getMovableCells(r, c);
+      for (const [tr, tc] of targets) {
+        const promoteOptions = [];
+        if (canPromote(piece, owner, r, tr)) promoteOptions.push(true);
+        if (!mustPromote(piece, owner, tr)) promoteOptions.push(false);
+        if (promoteOptions.length === 0) promoteOptions.push(true);
+        for (const promo of promoteOptions) {
+          const rec = executeMove(r, c, tr, tc, promo, false);
+          const ok = !isInCheck(owner);
+          undoExecute(rec);
+          if (ok) return true;
+        }
+      }
+    }
+  }
+  for (const p in hands[owner]) {
+    const piece = parseInt(p);
+    if (hands[owner][piece] <= 0) continue;
+    const drops = getDropCells(owner, piece);
+    for (const [dr, dc] of drops) {
+      const rec = executeMove(0, 0, dr, dc, false, true, piece, owner);
+      const ok = !isInCheck(owner);
+      undoExecute(rec);
+      if (ok) return true;
+    }
+  }
+  return false;
+}
+
+// ==============================
+// AI
+// ==============================
+
+const PIECE_VALUE = {
+  [PIECE.FU]: 100,  [PIECE.KY]: 300,  [PIECE.KE]: 350,
+  [PIECE.GI]: 500,  [PIECE.KI]: 550,  [PIECE.KA]: 850,
+  [PIECE.HI]: 1000, [PIECE.OU]: 15000,
+  [PIECE.TO]: 420,  [PIECE.NY]: 410,   [PIECE.NK]: 410,
+  [PIECE.NG]: 540,  [PIECE.UM]: 1100,  [PIECE.RY]: 1300
+};
+
+// 持ち駒は盤上より少し価値が高い（打てる柔軟性）
+const HAND_VALUE = {
+  [PIECE.FU]: 120,  [PIECE.KY]: 330,  [PIECE.KE]: 380,
+  [PIECE.GI]: 540,  [PIECE.KI]: 580,  [PIECE.KA]: 920,
+  [PIECE.HI]: 1080
+};
+
+// 先手の位置ボーナス（行ベース、0=最上段）。後手は反転
+const POSITION_BONUS_FU = [0, 0, 0, 2, 4, 8, 12, 0, 0]; // 歩は前進するほどボーナス（ただし成れる段では評価は成り駒）
+
+function evaluateBoard() {
+  let score = 0;
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const sq = board[r][c];
+      if (sq.piece === PIECE.NONE) continue;
+      const val = PIECE_VALUE[sq.piece] || 0;
+      let posBonus = 0;
+
+      // 位置ボーナス
+      if (sq.piece === PIECE.FU) {
+        posBonus = sq.owner === SENTE ? POSITION_BONUS_FU[r] : POSITION_BONUS_FU[8 - r];
+      }
+      // 王の安全性：自陣にいるほど安全
+      if (sq.piece === PIECE.OU) {
+        if (sq.owner === SENTE) {
+          posBonus = (r >= 6) ? 30 : (r >= 3) ? 0 : -30;
+        } else {
+          posBonus = (r <= 2) ? 30 : (r <= 5) ? 0 : -30;
+        }
+      }
+      // 大駒の敵陣進入ボーナス
+      if (sq.piece === PIECE.UM || sq.piece === PIECE.RY) {
+        if (sq.owner === SENTE) posBonus += r <= 2 ? 40 : 0;
+        else posBonus += r >= 6 ? 40 : 0;
+      }
+
+      if (sq.owner === GOTE) {
+        score += val + posBonus;
+      } else {
+        score -= val + posBonus;
+      }
+    }
+  }
+  // 持ち駒
+  for (const p in hands[GOTE]) {
+    const piece = parseInt(p);
+    score += (HAND_VALUE[piece] || PIECE_VALUE[piece] || 0) * (hands[GOTE][piece] || 0);
+  }
+  for (const p in hands[SENTE]) {
+    const piece = parseInt(p);
+    score -= (HAND_VALUE[piece] || PIECE_VALUE[piece] || 0) * (hands[SENTE][piece] || 0);
+  }
+  // 王手ボーナス
+  if (isInCheck(SENTE)) score += 50;
+  if (isInCheck(GOTE)) score -= 50;
+  return score;
+}
+
+// 手の優先度（alpha-beta の move ordering 用）
+function moveScore(m) {
+  let s = 0;
+  if (!m.isDrop) {
+    const target = board[m.toRow][m.toCol];
+    if (target.piece !== PIECE.NONE) s += PIECE_VALUE[target.piece] * 10; // 駒取りを優先
+    if (m.promote) s += 300; // 成りを優先
+  } else {
+    s += 50; // 打ちはそこそこ
+  }
+  return s;
+}
+
+function alphaBeta(depth, alpha, beta, maximizing) {
+  const owner = maximizing ? GOTE : SENTE;
+  if (depth === 0) return evaluateBoard();
+
+  const moves = getAllLegalMoves(owner);
+  if (moves.length === 0) {
+    return maximizing ? -100000 + (3 - depth) * 1000 : 100000 - (3 - depth) * 1000;
+  }
+
+  // move ordering
+  moves.sort((a, b) => moveScore(b) - moveScore(a));
+
+  if (maximizing) {
+    let value = -Infinity;
+    for (const m of moves) {
+      const rec = m.isDrop
+        ? executeMove(0, 0, m.toRow, m.toCol, false, true, m.dropPiece, m.dropOwner)
+        : executeMove(m.fromRow, m.fromCol, m.toRow, m.toCol, m.promote, false);
+      const savedTurn = turn;
+      turn = SENTE;
+      value = Math.max(value, alphaBeta(depth - 1, alpha, beta, false));
+      turn = savedTurn;
+      undoExecute(rec);
+      alpha = Math.max(alpha, value);
+      if (alpha >= beta) break;
+    }
+    return value;
+  } else {
+    let value = Infinity;
+    for (const m of moves) {
+      const rec = m.isDrop
+        ? executeMove(0, 0, m.toRow, m.toCol, false, true, m.dropPiece, m.dropOwner)
+        : executeMove(m.fromRow, m.fromCol, m.toRow, m.toCol, m.promote, false);
+      const savedTurn = turn;
+      turn = GOTE;
+      value = Math.min(value, alphaBeta(depth - 1, alpha, beta, true));
+      turn = savedTurn;
+      undoExecute(rec);
+      beta = Math.min(beta, value);
+      if (alpha >= beta) break;
+    }
+    return value;
+  }
+}
+
+function aiChooseMove() {
+  const moves = getAllLegalMoves(GOTE);
+  if (moves.length === 0) return null;
+
+  if (aiLevel === 1) {
+    // 初級：駒取り・成りを少し優遇した上でランダム性が高い
+    const scored = moves.map(m => {
+      let s = moveScore(m) + Math.random() * 600;
+      return { m, s };
+    });
+    scored.sort((a, b) => b.s - a.s);
+    return scored[0].m;
+  }
+
+  const depth = aiLevel === 2 ? 2 : 3;
+  let bestScore = -Infinity;
+  let bestMoves = [];
+
+  // move ordering
+  moves.sort((a, b) => moveScore(b) - moveScore(a));
+
+  for (const m of moves) {
+    const rec = m.isDrop
+      ? executeMove(0, 0, m.toRow, m.toCol, false, true, m.dropPiece, m.dropOwner)
+      : executeMove(m.fromRow, m.fromCol, m.toRow, m.toCol, m.promote, false);
+    const savedTurn = turn;
+    turn = SENTE;
+    const score = alphaBeta(depth - 1, -Infinity, Infinity, false);
+    turn = savedTurn;
+    undoExecute(rec);
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMoves = [m];
+    } else if (score === bestScore) {
+      bestMoves.push(m);
+    }
+  }
+
+  // 同スコアの中からランダム（中級は少しブレを入れる）
+  if (aiLevel === 2 && bestMoves.length > 1) {
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  }
+  return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+}
+
+async function doAiTurn() {
+  if (gameOver || turn !== GOTE) return;
+  aiThinking = true;
+  render();
+
+  // UIをブロックしないようにsetTimeoutで遅延
+  await new Promise(r => setTimeout(r, 300));
+
+  const move = aiChooseMove();
+  aiThinking = false;
+
+  if (!move) return;
+
+  const rec = move.isDrop
+    ? executeMove(0, 0, move.toRow, move.toCol, false, true, move.dropPiece, move.dropOwner)
+    : executeMove(move.fromRow, move.fromCol, move.toRow, move.toCol, move.promote, false);
+
+  history.push(rec);
+  lastMove = { toRow: move.toRow, toCol: move.toCol };
+  turn = SENTE;
+
+  if (!hasLegalMove(SENTE)) {
+    gameOver = true;
+    render();
+    document.getElementById('gameover-text').textContent = 'AIの勝ちです...';
+    document.getElementById('gameover-modal').classList.add('active');
+    document.getElementById('status').textContent = 'AIの勝ち...';
+    return;
+  }
+
+  render();
+}
+
+// ==============================
+// UI
+// ==============================
+
+function createPieceSVG(text, isGote, isPromoted, w, h) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  svg.setAttribute('viewBox', '0 0 100 110');
+  svg.classList.add('piece-svg');
+  if (isGote) svg.classList.add('gote');
+
+  const polygon = document.createElementNS(ns, 'polygon');
+  polygon.setAttribute('points', '50,4 92,30 84,106 16,106 8,30');
+  polygon.setAttribute('fill', '#f5e0b0');
+  polygon.setAttribute('stroke', '#8b6914');
+  polygon.setAttribute('stroke-width', '2.5');
+  svg.appendChild(polygon);
+
+  const inner = document.createElementNS(ns, 'polygon');
+  inner.setAttribute('points', '50,12 85,34 78,100 22,100 15,34');
+  inner.setAttribute('fill', 'none');
+  inner.setAttribute('stroke', '#c8a860');
+  inner.setAttribute('stroke-width', '0.8');
+  svg.appendChild(inner);
+
+  const textEl = document.createElementNS(ns, 'text');
+  textEl.setAttribute('x', '50');
+  textEl.setAttribute('y', '76');
+  textEl.setAttribute('text-anchor', 'middle');
+  textEl.setAttribute('font-size', '42');
+  textEl.setAttribute('font-weight', 'bold');
+  textEl.setAttribute('font-family', "'Hiragino Mincho ProN', 'Yu Mincho', 'MS Mincho', serif");
+  textEl.setAttribute('fill', isPromoted ? '#c02020' : '#2a1a00');
+  textEl.textContent = text;
+  svg.appendChild(textEl);
+
+  return svg;
+}
+
+// セルのDOM要素を保持（初回のみ生成）
+const cells = [];
+let boardInitialized = false;
+
+function initBoardDOM() {
+  const boardEl = document.getElementById('board');
+  boardEl.innerHTML = '';
+  cells.length = 0;
+  for (let r = 0; r < 9; r++) {
+    cells[r] = [];
+    for (let c = 0; c < 9; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.addEventListener('click', () => onCellClick(r, c));
+      boardEl.appendChild(cell);
+      cells[r][c] = cell;
+    }
+  }
+  // 座標ラベル（一度だけ生成）
+  const colLabels = document.getElementById('col-labels');
+  colLabels.innerHTML = '';
+  for (let c = 0; c < 9; c++) {
+    const span = document.createElement('span');
+    span.textContent = 9 - c;
+    colLabels.appendChild(span);
+  }
+  const rowLabels = document.getElementById('row-labels');
+  rowLabels.innerHTML = '';
+  const rowChars = ['一','二','三','四','五','六','七','八','九'];
+  for (let r = 0; r < 9; r++) {
+    const span = document.createElement('span');
+    span.textContent = rowChars[r];
+    rowLabels.appendChild(span);
+  }
+  boardInitialized = true;
+}
+
+function render() {
+  if (!boardInitialized) initBoardDOM();
+  renderBoard();
+  renderHand(SENTE);
+  renderHand(GOTE);
+  updateStatus();
+}
+
+function renderBoard() {
+  const movableSet = new Set(movableCells.map(([r, c]) => r * 9 + c));
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      const cell = cells[r][c];
+
+      // クラスの更新（既存のchildは残したまま）
+      cell.className = 'cell';
+      if (lastMove && lastMove.toRow === r && lastMove.toCol === c) cell.classList.add('last-move');
+      if (selected && !selected.hand && selected.row === r && selected.col === c) cell.classList.add('selected');
+      if (movableSet.has(r * 9 + c)) cell.classList.add('movable');
+
+      // 駒の更新：子要素を差し替え
+      const sq = board[r][c];
+      const existingSvg = cell.querySelector('.piece-svg');
+      if (sq.piece !== PIECE.NONE) {
+        const isGote = sq.owner === GOTE;
+        const isPromoted = !!UNPROMOTE_MAP[sq.piece];
+        const text = sq.piece === PIECE.OU ? (sq.owner === SENTE ? '玉' : '王') : PIECE_DISPLAY[sq.piece];
+        // 既存のSVGがあれば中身が同じかチェック（簡易的にdata属性で比較）
+        const key = `${text}-${isGote ? 1 : 0}-${isPromoted ? 1 : 0}`;
+        if (existingSvg && existingSvg.dataset.key === key) {
+          // 変更なし、そのまま
+        } else {
+          if (existingSvg) cell.removeChild(existingSvg);
+          const svg = createPieceSVG(text, isGote, isPromoted, 48, 52);
+          svg.dataset.key = key;
+          cell.appendChild(svg);
+        }
+      } else {
+        if (existingSvg) cell.removeChild(existingSvg);
+      }
+    }
+  }
+}
+
+function renderHand(owner) {
+  const el = document.getElementById(owner === SENTE ? 'sente-hand' : 'gote-hand');
+  const h3 = el.querySelector('h3');
+  el.innerHTML = '';
+  el.appendChild(h3);
+
+  const order = [PIECE.HI, PIECE.KA, PIECE.KI, PIECE.GI, PIECE.KE, PIECE.KY, PIECE.FU];
+  for (const p of order) {
+    if (!hands[owner][p] || hands[owner][p] <= 0) continue;
+    const div = document.createElement('div');
+    div.className = 'hand-piece';
+    if (owner === GOTE) div.classList.add('gote-piece');
+    if (selected && selected.hand === owner && selected.piece === p) div.classList.add('selected');
+    div.appendChild(createPieceSVG(PIECE_DISPLAY[p], owner === GOTE, false, 42, 46));
+    if (hands[owner][p] > 1) {
+      const cnt = document.createElement('span');
+      cnt.className = 'count';
+      cnt.textContent = hands[owner][p];
+      div.appendChild(cnt);
+    }
+    div.addEventListener('click', () => onHandClick(owner, p));
+    el.appendChild(div);
+  }
+}
+
+function updateStatus() {
+  const statusEl = document.getElementById('status');
+  if (gameOver) { statusEl.classList.remove('thinking'); return; }
+  if (aiThinking) {
+    statusEl.textContent = 'AIが考えています...';
+    statusEl.classList.add('thinking');
+    return;
+  }
+  statusEl.classList.remove('thinking');
+  if (turn === SENTE) {
+    let text = 'あなた（☗先手）の番です';
+    if (isInCheck(SENTE)) text += '　【王手！】';
+    statusEl.textContent = text;
+  } else {
+    statusEl.textContent = 'AI（☖後手）の番です';
+  }
+}
+
+// ==============================
+// 操作
+// ==============================
+
+function clearSelection() {
+  selected = null;
+  movableCells = [];
+}
+
+async function onCellClick(row, col) {
+  if (gameOver || aiThinking || turn !== SENTE) return;
+
+  if (selected && movableCells.some(([mr, mc]) => mr === row && mc === col)) {
+    if (selected.hand) {
+      await doDropMove(selected.hand, selected.piece, row, col);
+    } else {
+      await doBoardMove(selected.row, selected.col, row, col);
+    }
+    return;
+  }
+
+  const sq = board[row][col];
+  if (sq.piece !== PIECE.NONE && sq.owner === SENTE) {
+    selected = { row, col };
+    const rawMoves = getMovableCells(row, col);
+    movableCells = rawMoves.filter(([mr, mc]) => {
+      const promoteOpt = canPromote(sq.piece, SENTE, row, mr);
+      const rec = executeMove(row, col, mr, mc, false, false);
+      const inCheck = isInCheck(SENTE);
+      undoExecute(rec);
+      if (!inCheck) return true;
+      if (promoteOpt) {
+        const rec2 = executeMove(row, col, mr, mc, true, false);
+        const inCheck2 = isInCheck(SENTE);
+        undoExecute(rec2);
+        return !inCheck2;
+      }
+      return false;
+    });
+    render();
+    return;
+  }
+
+  clearSelection();
+  render();
+}
+
+function onHandClick(owner, piece) {
+  if (gameOver || aiThinking || turn !== SENTE) return;
+  if (owner !== SENTE) return;
+
+  selected = { hand: owner, piece };
+  const rawDrops = getDropCells(owner, piece);
+  movableCells = rawDrops.filter(([dr, dc]) => {
+    const rec = executeMove(0, 0, dr, dc, false, true, piece, owner);
+    const inCheck = isInCheck(owner);
+    undoExecute(rec);
+    return !inCheck;
+  });
+  render();
+}
+
+async function doBoardMove(fromRow, fromCol, toRow, toCol) {
+  const piece = board[fromRow][fromCol].piece;
+  const owner = board[fromRow][fromCol].owner;
+  let promote = false;
+
+  if (mustPromote(piece, owner, toRow)) {
+    promote = true;
+  } else if (canPromote(piece, owner, fromRow, toRow)) {
+    promote = await askPromotion();
+  }
+
+  const rec = executeMove(fromRow, fromCol, toRow, toCol, promote, false);
+  if (isInCheck(SENTE)) {
+    undoExecute(rec);
+    clearSelection();
+    render();
+    return;
+  }
+
+  history.push(rec);
+  lastMove = { toRow, toCol };
+  clearSelection();
+  turn = GOTE;
+
+  if (!hasLegalMove(GOTE)) {
+    gameOver = true;
+    render();
+    document.getElementById('gameover-text').textContent = 'あなたの勝ちです！';
+    document.getElementById('gameover-modal').classList.add('active');
+    document.getElementById('status').textContent = 'あなたの勝ち！';
+    return;
+  }
+
+  render();
+  // AI の番
+  setTimeout(() => doAiTurn(), 100);
+}
+
+async function doDropMove(owner, piece, toRow, toCol) {
+  const rec = executeMove(0, 0, toRow, toCol, false, true, piece, owner);
+  if (isInCheck(SENTE)) {
+    undoExecute(rec);
+    clearSelection();
+    render();
+    return;
+  }
+
+  history.push(rec);
+  lastMove = { toRow, toCol };
+  clearSelection();
+  turn = GOTE;
+
+  if (!hasLegalMove(GOTE)) {
+    gameOver = true;
+    render();
+    document.getElementById('gameover-text').textContent = 'あなたの勝ちです！';
+    document.getElementById('gameover-modal').classList.add('active');
+    document.getElementById('status').textContent = 'あなたの勝ち！';
+    return;
+  }
+
+  render();
+  setTimeout(() => doAiTurn(), 100);
+}
+
+function askPromotion() {
+  return new Promise(resolve => {
+    promoteResolve = resolve;
+    document.getElementById('promote-modal').classList.add('active');
+  });
+}
+
+function resolvePromotion(value) {
+  document.getElementById('promote-modal').classList.remove('active');
+  if (promoteResolve) { promoteResolve(value); promoteResolve = null; }
+}
+
+function undoMove() {
+  if (gameOver || aiThinking) return;
+  // AIの手 + プレイヤーの手の2手を戻す
+  if (history.length >= 2) {
+    undoExecute(history.pop()); // AI の手を戻す
+    undoExecute(history.pop()); // プレイヤーの手を戻す
+    turn = SENTE;
+  } else if (history.length === 1) {
+    undoExecute(history.pop());
+    turn = SENTE;
+  } else {
+    return;
+  }
+  lastMove = history.length > 0 ? { toRow: history[history.length-1].toRow, toCol: history[history.length-1].toCol } : null;
+  clearSelection();
+  render();
+}
+
+function showStartModal() {
+  document.getElementById('gameover-modal').classList.remove('active');
+  document.getElementById('start-modal').classList.add('active');
+}
+
+function startGame(level) {
+  aiLevel = level;
+  document.getElementById('start-modal').classList.remove('active');
+  const levelNames = { 1: '初級', 2: '中級', 3: '上級' };
+  document.getElementById('gote-label').textContent = `☖COM(${levelNames[level]}) 持駒`;
+  initBoard();
+  render();
+}
+
+function resetGame() {
+  document.getElementById('gameover-modal').classList.remove('active');
+  showStartModal();
+}
+</script>
+</body>
+</html>
